@@ -1,0 +1,71 @@
+#!/bin/sh
+PATH=/bin:/sbin:/usr/bin:/usr/sbin
+
+WIFI_SSID=""
+WIFI_PASS=""
+ROOT_PASS="admin123"
+
+if [ -f /mnt/Ageing/config.txt ]; then
+    cp /mnt/Ageing/config.txt /tmp/local_cfg.txt
+    /usr/bin/dos2unix /tmp/local_cfg.txt 2>/dev/null
+    val=$(grep '^WIFI_SSID=' /tmp/local_cfg.txt | sed 's/^WIFI_SSID=//')
+    [ -n "$val" ] && WIFI_SSID="$val"
+    val=$(grep '^WIFI_PASS=' /tmp/local_cfg.txt | sed 's/^WIFI_PASS=//')
+    [ -n "$val" ] && WIFI_PASS="$val"
+    val=$(grep '^ROOT_PASS=' /tmp/local_cfg.txt | sed 's/^ROOT_PASS=//')
+    [ -n "$val" ] && ROOT_PASS="$val"
+fi
+
+if [ ! -f /etc/config/shadow.bak ]; then
+    cp /etc/config/shadow /etc/config/shadow.bak
+fi
+HASH=$(/usr/bin/mkpasswd -m md5 "$ROOT_PASS")
+if [ -n "$HASH" ]; then
+    sed -i "s|^root:[^:]*:|root:${HASH}:|" /etc/config/shadow
+    sync
+fi
+
+if [ -n "$WIFI_SSID" ]; then
+    mkdir -p /tmp/wireless
+    printf "%s" "$WIFI_SSID" > /tmp/wireless/gbk_ssid
+    printf "%s" "$WIFI_SSID" > /tmp/wireless/utf8_ssid
+    printf "[wireless]\nssid = %s\npassword = %s\n" "$WIFI_SSID" "$WIFI_PASS" > /tmp/wifi_info.txt
+fi
+
+cat <<'RUNNER' > /tmp/run_local_rtsp.sh
+#!/bin/sh
+PATH=/bin:/sbin:/usr/bin:/usr/sbin
+[ -f /tmp/wifi_info.txt ] && /usr/sbin/net_manage.sh > /tmp/net_manage.log 2>&1 &
+/usr/bin/product_test > /tmp/rtsp.log 2>&1 &
+
+IP=""
+i=0
+while [ $i -lt 60 ]; do
+    IP=$(ifconfig wlan0 2>/dev/null | grep 'inet addr:' | sed 's/.*inet addr://' | awk '{print $1}')
+    [ -n "$IP" ] && break
+    sleep 1
+    i=$((i + 1))
+done
+
+sleep 3
+/usr/sbin/led.sh on 1 2>/dev/null
+
+if ! grep -q ' /mnt ' /proc/mounts; then
+    mount -rw /dev/mmcblk0p1 /mnt 2>/dev/null || mount -rw /dev/mmcblk0 /mnt 2>/dev/null
+fi
+if [ -d /mnt/Ageing ]; then
+    cat <<STAT > /mnt/Ageing/STATUS.txt
+STATUS: OK
+CAMERA_IP: ${IP:-NO_IP_CHECK_WIFI}
+RTSP_MAIN_1080P: rtsp://${IP:-<IP>}:554/main_ch
+RTSP_SUB_360P:   rtsp://${IP:-<IP>}:554/sub_ch
+FTP:             ftp://${IP:-<IP>}:21 (login: root)
+TELNET:          ${IP:-<IP>}:23 (login: root)
+STAT
+    sync
+fi
+RUNNER
+
+chmod 755 /tmp/run_local_rtsp.sh
+/tmp/run_local_rtsp.sh &
+exit 0

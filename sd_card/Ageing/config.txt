@@ -1,0 +1,5 @@
+# Local RTSP + FTP/Telnet configuration (no Tuya cloud)
+# Edit with your own Wi-Fi credentials (no spaces around =)
+WIFI_SSID=YOUR_WIFI_SSID
+WIFI_PASS=YOUR_WIFI_PASSWORD
+ROOT_PASS=admin123

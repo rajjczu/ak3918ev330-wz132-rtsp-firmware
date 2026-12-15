@@ -1,0 +1,3 @@
+sd_card/Ageing/ageing_test text eol=lf
+*.sh text eol=lf
+*.bin binary
